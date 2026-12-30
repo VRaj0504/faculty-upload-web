@@ -1,7 +1,7 @@
 import { getDocsCached } from './cachedCollection';
 import { collection, doc, getDoc, getDocs, query, serverTimestamp, Timestamp, where, writeBatch } from 'firebase/firestore';
 import { auth, db } from './firebaseConfig';
-import { curriculum as staticCurriculum } from './curriculum';
+import { curriculum as staticCurriculum, pickScheme } from './curriculum';
 import { COURSE_CREDITS, SPLIT_COURSES } from './curriculumCredits';
 import type { AttemptType, ResultInput } from './examRules';
 
@@ -67,7 +67,7 @@ export async function loadSubjectIndex(): Promise<Map<string, SubjectInfo>> {
           code: s.code,
           name: s.name,
           semester: Number(sem),
-          credits: COURSE_CREDITS[s.code] ?? null,
+          credits: s.credits ?? COURSE_CREDITS[s.code] ?? null,
         });
         const split = SPLIT_COURSES[s.code];
         if (split) {
@@ -89,8 +89,7 @@ export async function loadSubjectIndex(): Promise<Map<string, SubjectInfo>> {
   }
   try {
     const snap = await getDocsCached('curriculum');
-    snap.forEach((d) => {
-      const c = d.data() as { branch?: string; semester?: number; code?: string; name?: string; credits?: number };
+    pickScheme(snap.docs.map((d) => d.data() as { branch?: string; semester?: number; scheme?: unknown; code?: string; name?: string; credits?: number })).forEach((c) => {
       if (!c.branch || !c.code || !c.semester) return;
       const key = subjectKey(c.branch, c.code);
       const prev = index.get(key);

@@ -1,3 +1,4 @@
+import { checkSubjects } from './curriculumGuard';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { addDoc, collection, deleteField, doc, getDocs, query, serverTimestamp, where, writeBatch } from 'firebase/firestore';
 import { auth, db } from './firebaseConfig';
@@ -148,7 +149,10 @@ export default function MarksBook() {
   );
   const studentKey = students.map((s) => s.regNo).join(',');
 
-  const load = useCallback(async () => {
+  // Attendance doesn't change when marks are published, so publishing reuses what was just loaded.
+  const attLoaded = useRef<{ key: string; sessions: SessionDoc[]; ex: { map: Map<string, ExcusalRange[]>; ok: boolean } } | null>(null);
+
+  const load = useCallback(async (reuseAttendance = false) => {
     if (!subject || !students.length) return;
     setLoading(true);
     setMsg(null);
@@ -156,7 +160,34 @@ export default function MarksBook() {
       const regs = new Set(students.map((s) => s.regNo));
       const sv = new Map<string, Record<string, Saved>>();
       const maxVotes = new Map<string, Map<number, number>>();
-      const ms = await getDocs(query(collection(db, 'marks'), where('subjectCode', '==', subject.code)));
+      const uid = auth.currentUser?.uid;
+      const attKey = `${subject.code}|${subject.branches.join(',')}|${students.map((s) => s.regNo).join(',')}`;
+      const want = normCode(subject.code);
+      const loadAttendance = async () => {
+        const kept = attLoaded.current;
+        if (reuseAttendance && kept?.key === attKey) return kept;
+        const years = Array.from(new Set(students.map((s) => s.admissionYear)));
+        const branches = Array.from(new Set(students.map((s) => s.branch)));
+        const [snaps, approved] = await Promise.all([
+          Promise.all(
+            years.flatMap((y) =>
+              branches.map((b) => getDocs(query(collection(db, 'attendanceSessions'), where('branch', '==', b), where('admissionYear', '==', y)))),
+            ),
+          ),
+          loadApprovedExcusals(regs),
+        ]);
+        const found = snaps
+          .flatMap((snap) => snap.docs.map((d) => d.data() as SessionDoc))
+          .filter((s) => normCode(s.subjectCode) === want)
+          .sort((a, b) => a.date.localeCompare(b.date) || (a.lecture ?? 1) - (b.lecture ?? 1));
+        return { key: attKey, sessions: found, ex: found.length ? approved : { map: new Map<string, ExcusalRange[]>(), ok: true } };
+      };
+      const [ms, up, attendance] = await Promise.all([
+        getDocs(query(collection(db, 'marks'), where('subjectCode', '==', subject.code))),
+        uid ? getDocs(query(collection(db, 'marksUploads'), where('uploadedBy', '==', uid))).catch(() => null) : null,
+        loadAttendance(),
+      ]);
+      attLoaded.current = attendance;
       ms.docs.forEach((d) => {
         const x = d.data() as { enrollmentNumber?: string; components?: Record<string, { score?: number | null; absent?: boolean; max?: number; overridden?: boolean }> };
         if (!x.enrollmentNumber || !regs.has(x.enrollmentNumber)) return;
@@ -173,10 +204,8 @@ export default function MarksBook() {
       });
 
       let bandPick: { outOf: number; bands: Band[] } | null = null;
-      const uid = auth.currentUser?.uid;
-      if (uid) {
+      if (up) {
         try {
-          const up = await getDocs(query(collection(db, 'marksUploads'), where('uploadedBy', '==', uid)));
           const mine = up.docs
             .map((d) => d.data() as { subjectCode?: string; attendanceBands?: Band[]; components?: { id: string; max: number }[]; createdAt?: { toMillis?: () => number } })
             .filter((d) => d.subjectCode === subject.code && Array.isArray(d.attendanceBands))
@@ -213,18 +242,7 @@ export default function MarksBook() {
         }
       });
 
-      const years = Array.from(new Set(students.map((s) => s.admissionYear)));
-      const want = normCode(subject.code);
-      const sessions: SessionDoc[] = [];
-      for (const y of years) {
-        const snap = await getDocs(query(collection(db, 'attendanceSessions'), where('admissionYear', '==', y)));
-        snap.docs.forEach((d) => {
-          const s = d.data() as SessionDoc;
-          if (normCode(s.subjectCode) === want && subject.branches.includes(s.branch)) sessions.push(s);
-        });
-      }
-      sessions.sort((a, b) => a.date.localeCompare(b.date) || (a.lecture ?? 1) - (b.lecture ?? 1));
-      const ex = sessions.length ? await loadApprovedExcusals(regs) : { map: new Map<string, ExcusalRange[]>(), ok: true };
+      const { sessions, ex } = attendance;
       const am = new Map<string, Att>();
       for (const st of students) {
         const rec = studentRecord(st, sessions.filter((d) => d.branch === st.branch && d.admissionYear === st.admissionYear), ex.map.get(st.regNo) ?? []);
@@ -517,6 +535,12 @@ export default function MarksBook() {
     try {
       const by = auth.currentUser;
       const list = students.filter((s) => stats.regs.has(s.regNo));
+      const wrong = await checkSubjects(list.map((st) => ({ semester: Number(semester), admissionYear: st.admissionYear, subjectCode: subject.code, subjectName: subject.name })));
+      if (wrong) {
+        setMsg({ kind: 'err', text: wrong });
+        setBusy(false);
+        return;
+      }
       for (let i = 0; i < list.length; i += 400) {
         const b = writeBatch(db);
         for (const st of list.slice(i, i + 400)) {
@@ -581,7 +605,7 @@ export default function MarksBook() {
           setEditBands(false);
         }
       }
-      await load();
+      await load(true);
       setMsg({ kind: 'ok', text: `Published ${names} for ${list.length} students.${notify ? ' They are being notified.' : ''}` });
     } catch (e) {
       setMsg({ kind: 'err', text: `Couldn't publish: ${(e as Error).message}. Nothing was lost — try again.` });

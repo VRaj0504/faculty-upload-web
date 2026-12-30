@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { addDoc, collection, deleteDoc, doc, getDocs, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 import { auth, db } from './firebaseConfig';
 import { loadRoster, type RosterRow } from './examData';
-import { subjectsFor } from './curriculum';
+import { pickScheme, subjectsFor } from './curriculum';
 import { roomKey, splitRooms } from './roomNames';
 
 type Room = { room: string; fromRegNo: string; toRegNo: string };
@@ -134,7 +134,7 @@ export default function Quizzes({ canManageAll }: { canManageAll: boolean }) {
     const sem = Number(form.semester);
     getDocs(query(collection(db, 'curriculum'), where('branch', '==', form.branch), where('semester', '==', sem)))
       .then((snap) => {
-        const live = snap.docs.map((d) => ({ code: d.data().code as string, name: d.data().name as string }));
+        const live = pickScheme(snap.docs.map((d) => d.data() as { branch?: string; semester?: number; scheme?: unknown; code: string; name: string })).map((x) => ({ code: x.code, name: x.name }));
         setSubjects((live.length ? live : subjectsFor(form.branch, sem)).sort((a, b) => a.code.localeCompare(b.code)));
       })
       .catch(() => setSubjects(subjectsFor(form.branch, sem)));

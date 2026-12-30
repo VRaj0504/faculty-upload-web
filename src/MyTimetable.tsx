@@ -4,6 +4,7 @@ import { deleteDoc, doc, getDoc } from 'firebase/firestore';
 import { auth, db } from './firebaseConfig';
 import { FACULTY_LEGEND } from './facultyLegend';
 import { facultyPartsOf, legendName, teaches, initialsForName, sameInitials } from './teachingSlots';
+import FacultyTimetablePage, { loadFacultyTimetables, type StoredFaculty } from './FacultyTimetable';
 
 type Slot = {
   startTime: string;
@@ -229,8 +230,7 @@ function MyTimetable({ role, name }: { role: string | null; name: string }) {
 
       {!isAdmin && ownInitials === null && (
         <div className="notice notice-error" style={{ marginTop: '1.5rem' }}>
-          Couldn't match your login ({name}) to a name on the timetable. Ask the admin to add{' '}
-          <code>facultyInitials</code> (your initials as written on the timetable) to your user profile.
+          Couldn't find your name ({name}) on the timetable. Ask the admin to upload the faculty timetable PDF on this page.
         </div>
       )}
 
@@ -395,4 +395,16 @@ function MyTimetable({ role, name }: { role: string | null; name: string }) {
   );
 }
 
-export default MyTimetable;
+function MyTimetablePage({ role, name }: { role: string | null; name: string }) {
+  const [list, setList] = useState<StoredFaculty[] | null>(null);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    loadFacultyTimetables().then(setList, () => setList([]));
+  }, [n]);
+  if (list === null) {
+    return <div className="card" style={{ width: 760, padding: '2.5rem', margin: '3rem auto' }}><p style={{ color: 'var(--ink-soft)' }}>Loading timetable…</p></div>;
+  }
+  return <FacultyTimetablePage role={role} name={name} list={list} reload={() => setN((x) => x + 1)} fallback={<MyTimetable role={role} name={name} />} />;
+}
+
+export default MyTimetablePage;

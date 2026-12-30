@@ -2,6 +2,7 @@ import { clearCached } from './cachedCollection';
 import { useState, useEffect, useMemo } from 'react';
 import { collection, getDocs, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from './firebaseConfig';
+import { SCHEMES, docScheme, type Scheme } from './curriculum';
 
 type CurriculumRow = {
   id: string;
@@ -10,11 +11,15 @@ type CurriculumRow = {
   code: string;
   name: string;
   credits: number;
+  scheme?: string;
+  elective?: string;
 };
 
-function docIdFor(branch: string, semester: number, code: string) {
-  return `${branch}_${semester}_${code}`;
+function docIdFor(branch: string, semester: number, code: string, scheme: Scheme) {
+  return scheme === '2023' ? `${branch}_${semester}_${code}_2023` : `${branch}_${semester}_${code}`;
 }
+
+const schemeShort = (s: Scheme) => (s === '2023' ? '2023 scheme' : '2025 scheme');
 
 function CurriculumBrowser() {
   const [rows, setRows] = useState<CurriculumRow[]>([]);
@@ -23,6 +28,7 @@ function CurriculumBrowser() {
   const [search, setSearch] = useState('');
   const [branchFilter, setBranchFilter] = useState('All');
   const [semesterFilter, setSemesterFilter] = useState('All');
+  const [schemeFilter, setSchemeFilter] = useState<'All' | Scheme>('All');
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
@@ -30,7 +36,7 @@ function CurriculumBrowser() {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const [showAddForm, setShowAddForm] = useState(false);
-  const [addDraft, setAddDraft] = useState({ branch: '', semester: 1, code: '', name: '', credits: 0 });
+  const [addDraft, setAddDraft] = useState<{ branch: string; semester: number; code: string; name: string; credits: number; scheme: Scheme }>({ branch: '', semester: 1, code: '', name: '', credits: 0, scheme: '2025' });
   const [adding, setAdding] = useState(false);
 
   const loadCurriculum = async () => {
@@ -39,7 +45,7 @@ function CurriculumBrowser() {
     try {
       const snap = await getDocs(collection(db, 'curriculum'));
       const data = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CurriculumRow, 'id'>) }));
-      data.sort((a, b) => a.branch.localeCompare(b.branch) || a.semester - b.semester || a.code.localeCompare(b.code));
+      data.sort((a, b) => docScheme(b).localeCompare(docScheme(a)) || a.branch.localeCompare(b.branch) || a.semester - b.semester || a.code.localeCompare(b.code));
       setRows(data);
     } catch (err: any) {
       setLoadError(`Could not load the curriculum: ${err.message}`);
@@ -67,10 +73,11 @@ function CurriculumBrowser() {
     return rows.filter((r) => {
       if (branchFilter !== 'All' && r.branch !== branchFilter) return false;
       if (semesterFilter !== 'All' && String(r.semester) !== semesterFilter) return false;
+      if (schemeFilter !== 'All' && docScheme(r) !== schemeFilter) return false;
       if (!q) return true;
       return r.code.toLowerCase().includes(q) || r.name.toLowerCase().includes(q);
     });
-  }, [rows, search, branchFilter, semesterFilter]);
+  }, [rows, search, branchFilter, semesterFilter, schemeFilter]);
 
   const startEdit = (row: CurriculumRow) => {
     setEditingId(row.id);
@@ -139,20 +146,22 @@ function CurriculumBrowser() {
       alert('Credits must be a positive number — grades can\'t be saved for a subject with no credits.');
       return;
     }
-    const id = docIdFor(branch, addDraft.semester, code);
+    const scheme = addDraft.scheme;
+    const id = docIdFor(branch, addDraft.semester, code, scheme);
     if (rows.some((r) => r.id === id)) {
-      if (!confirm(`${branch} Sem ${addDraft.semester} ${code} already exists — overwrite it?`)) return;
+      if (!confirm(`${branch} Sem ${addDraft.semester} ${code} (${schemeShort(scheme)}) already exists — overwrite it?`)) return;
     }
     setAdding(true);
     try {
       clearCached('curriculum');
-      await setDoc(doc(db, 'curriculum', id), { branch, semester: addDraft.semester, code, name, credits: addDraft.credits });
+      const data = { branch, semester: addDraft.semester, code, name, credits: addDraft.credits, ...(scheme === '2023' ? { scheme } : {}) };
+      await setDoc(doc(db, 'curriculum', id), data);
       setRows((prev) =>
-        [...prev.filter((r) => r.id !== id), { id, branch, semester: addDraft.semester, code, name, credits: addDraft.credits }].sort(
-          (a, b) => a.branch.localeCompare(b.branch) || a.semester - b.semester || a.code.localeCompare(b.code),
+        [...prev.filter((r) => r.id !== id), { id, ...data }].sort(
+          (a, b) => docScheme(b).localeCompare(docScheme(a)) || a.branch.localeCompare(b.branch) || a.semester - b.semester || a.code.localeCompare(b.code),
         ),
       );
-      setAddDraft({ branch: '', semester: 1, code: '', name: '', credits: 0 });
+      setAddDraft({ branch: '', semester: 1, code: '', name: '', credits: 0, scheme });
       setShowAddForm(false);
     } catch (err: any) {
       alert(`Could not add: ${err.message}`);
@@ -188,6 +197,12 @@ function CurriculumBrowser() {
                 <option key={b} value={b}>{b}</option>
               ))}
             </select>
+            <select style={{ width: 150 }} value={schemeFilter} onChange={(e) => setSchemeFilter(e.target.value as 'All' | Scheme)} aria-label="Scheme">
+              <option value="All">Both schemes</option>
+              {SCHEMES.map((x) => (
+                <option key={x.value} value={x.value}>{schemeShort(x.value)}</option>
+              ))}
+            </select>
             <select style={{ width: 110 }} value={semesterFilter} onChange={(e) => setSemesterFilter(e.target.value)}>
               {semesters.map((s) => (
                 <option key={s} value={s}>{s === 'All' ? 'All sems' : `Sem ${s}`}</option>
@@ -212,6 +227,16 @@ function CurriculumBrowser() {
               onSubmit={handleAdd}
               style={{ marginTop: '0.8rem', padding: '1rem', border: '1px solid var(--line)', borderRadius: 4 }}
             >
+              <select
+                style={{ width: '100%', marginBottom: '0.6rem' }}
+                value={addDraft.scheme}
+                onChange={(e) => setAddDraft((d) => ({ ...d, scheme: e.target.value as Scheme }))}
+                aria-label="Scheme"
+              >
+                {SCHEMES.map((x) => (
+                  <option key={x.value} value={x.value}>{x.label}</option>
+                ))}
+              </select>
               <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
                 <select
                   style={{ flex: '1 1 100px' }}
@@ -272,7 +297,7 @@ function CurriculumBrowser() {
                   {editing ? (
                     <div>
                       <div className="eyebrow" style={{ fontSize: '0.65rem' }}>
-                        {row.branch} · Sem {row.semester} · {row.code}
+                        {row.branch} · Sem {row.semester} · {row.code} · {schemeShort(docScheme(row))}
                         <span style={{ marginLeft: 8 }}>(delete + re-add to change branch/sem/code)</span>
                       </div>
                       <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.4rem' }}>
@@ -296,7 +321,8 @@ function CurriculumBrowser() {
                       <div>
                         <div style={{ fontWeight: 500 }}>{row.name}</div>
                         <div className="eyebrow" style={{ fontSize: '0.65rem' }}>
-                          {row.branch} · Sem {row.semester} · {row.code} · {row.credits ?? '?'} cr
+                          {row.branch} · Sem {row.semester} · {row.code} · {row.credits ?? '?'} cr · {schemeShort(docScheme(row))}
+                          {row.elective ? ` · ${row.elective}` : ''}
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: '0.4rem', flexShrink: 0 }}>

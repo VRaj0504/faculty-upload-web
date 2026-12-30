@@ -1,10 +1,11 @@
+import { checkSubjects } from './curriculumGuard';
 import { getDocsCached } from './cachedCollection';
 import BrandLoader from './BrandLoader';
 import { useState, useEffect, useMemo } from 'react';
 import { collection, getDocs, getDoc, doc, writeBatch, serverTimestamp, query, where, Timestamp } from 'firebase/firestore';
 import { db, auth } from './firebaseConfig';
 import { gradesTemplate } from './xlsxTemplates';
-import { curriculum as staticCurriculum } from './curriculum';
+import { batchInSemester, curriculumFor, newCurriculum, pickScheme, schemeOf } from './curriculum';
 import { COURSE_CREDITS } from './curriculumCredits';
 import SegmentedControl from './SegmentedControl';
 import { type TableMark } from './MarksTable';
@@ -26,6 +27,7 @@ type CurriculumEntry = {
   code: string;
   name: string;
   credits?: number;
+  scheme?: string;
 };
 
 type StudentMark = {
@@ -117,16 +119,20 @@ function AssignGrades() {
   );
 
   const fullCurriculum = useMemo(() => {
-    const have = new Set(curriculum.map((c) => `${c.branch}|${c.semester}`));
+    const year = Number(admissionYear) || 0;
+    const live = pickScheme(curriculum, year ? schemeOf(year) : undefined);
+    const have = new Set(live.map((c) => `${c.branch}|${c.semester}`));
     const extra: CurriculumEntry[] = [];
-    for (const [b, bySem] of Object.entries(staticCurriculum)) {
-      for (const [sem, list] of Object.entries(bySem)) {
+    for (const [b, bySem] of Object.entries(newCurriculum)) {
+      for (const sem of Object.keys(bySem).map(Number)) {
         if (have.has(`${b}|${sem}`)) continue;
-        for (const c of list) extra.push({ branch: b, semester: Number(sem), code: c.code, name: c.name, credits: COURSE_CREDITS[c.code] });
+        for (const c of curriculumFor(b, sem, year || batchInSemester(sem))) {
+          extra.push({ branch: b, semester: sem, code: c.code, name: c.name, credits: c.credits ?? COURSE_CREDITS[c.code] });
+        }
       }
     }
-    return [...curriculum, ...extra];
-  }, [curriculum]);
+    return [...live, ...extra];
+  }, [curriculum, admissionYear]);
   const semesters = useMemo(
     () => Array.from(new Set(fullCurriculum.filter((c) => c.branch === branch).map((c) => c.semester))).sort((a, b) => a - b),
     [fullCurriculum, branch],
@@ -390,6 +396,11 @@ function AssignGrades() {
     )
       return;
 
+    const wrong = await checkSubjects([{ semester: Number(semester), admissionYear: Number(admissionYear), subjectCode: subjectCode.trim(), subjectName: selectedSubject.name }]);
+    if (wrong) {
+      setStatus(wrong);
+      return;
+    }
     setSaving(true);
     setStatus('Saving...');
     try {

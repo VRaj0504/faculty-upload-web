@@ -4,8 +4,8 @@ import { doc, getDoc, setDoc, deleteDoc, serverTimestamp, collection, getDocs } 
 import { ref, uploadBytes } from 'firebase/storage';
 import { httpsCallable } from 'firebase/functions';
 import { db, storage, functions, auth } from './firebaseConfig';
-import { curriculum } from './curriculum';
-import { FACULTY_LEGEND } from './facultyLegend';
+import { curriculum, pickScheme } from './curriculum';
+import { legendOptions } from './facultyLegend';
 import { cleanDays, loadRoomAliases } from './roomNames';
 import {
   parseSpreadsheetFile,
@@ -72,11 +72,6 @@ function matchCurriculumOption(
 ): { code: string; name: string } | undefined {
   return options.find((o) => normalizeCode(o.code) === normalizeCode(code));
 }
-
-const FACULTY_DATALIST_OPTIONS = Object.entries(FACULTY_LEGEND).map(([initials, name]) => ({
-  initials,
-  name,
-}));
 
 function SlotRow({
   slot,
@@ -201,9 +196,9 @@ function SlotRow({
 function FacultyDatalist() {
   return (
     <datalist id="faculty-legend-options">
-      {FACULTY_DATALIST_OPTIONS.map((f) => (
+      {legendOptions().map((f) => (
         <option key={f.initials} value={f.initials}>
-          {f.name}
+          {`${f.name} (${f.initials})`}
         </option>
       ))}
     </datalist>
@@ -595,11 +590,13 @@ function TimetableEditor() {
   useEffect(() => {
     getDocsCached('curriculum').then((snap) => {
       const map = new Map<string, string>();
-      snap.docs.forEach((d) => {
-        const data = d.data() as { branch?: string; code?: string; name?: string };
-        if (!data.branch || !data.code || !data.name) return;
-        const key = `${data.branch}|${data.code.replace(/\s+/g, '').toUpperCase()}`;
-        map.set(key, data.name);
+      const norm = (c: string) => c.replace(/\s+/g, '').toUpperCase();
+      for (const [b, bySem] of Object.entries(curriculum)) {
+        for (const [sem, list] of Object.entries(bySem)) for (const x of list) map.set(`${b}|${sem}|${norm(x.code)}`, x.name);
+      }
+      pickScheme(snap.docs.map((d) => d.data() as { branch?: string; semester?: number; scheme?: unknown; code?: string; name?: string })).forEach((data) => {
+        if (!data.branch || !data.code || !data.name || !data.semester) return;
+        map.set(`${data.branch}|${data.semester}|${norm(data.code)}`, data.name);
       });
       setCurriculumLookup(map);
       setCurriculumLoading(false);
@@ -774,7 +771,7 @@ function TimetableEditor() {
       for (const group of result.groups) {
         for (const day of group.days) {
           for (const slot of day.slots) {
-            const key = `${group.branch}|${slot.subjectCode.replace(/\s+/g, '').toUpperCase()}`;
+            const key = `${group.branch}|${group.semester}|${slot.subjectCode.replace(/\s+/g, '').toUpperCase()}`;
             const name = curriculumLookup.get(key);
             if (name) slot.subjectName = name;
           }

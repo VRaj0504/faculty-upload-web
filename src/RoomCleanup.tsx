@@ -39,8 +39,8 @@ type Suggestion = { from: Room; to: string; why: string };
 const PLACEHOLDERS = new Set(['-', '--', 'NA', 'N/A', 'NIL', 'TBA', 'TBD', 'ROOM', '?', 'X', '0']);
 const letters = (w: string) => w.toUpperCase().replace(/[^A-Z]/g, '');
 
-const LEGEND_BY_LETTERS = new Map(Object.entries(FACULTY_LEGEND).map(([k, v]) => [letters(k), v]));
-const isInitials = (w: string) => !/\d/.test(w) && LEGEND_BY_LETTERS.has(letters(w));
+const legendByLetters = () => new Map(Object.entries(FACULTY_LEGEND).map(([k, v]) => [letters(k), v]));
+const isInitials = (w: string) => !/\d/.test(w) && legendByLetters().has(letters(w));
 
 function collectRooms(docs: { id: string; data: TimetableDoc }[]): Room[] {
   const byKey = new Map<string, { spellings: Map<string, number>; uses: Use[] }>();
@@ -85,7 +85,7 @@ function suggest(rooms: Room[]): Suggestion[] {
       continue;
     }
     if (isInitials(upper)) {
-      out.push({ from: r, to: '', why: `Teacher's initials (${LEGEND_BY_LETTERS.get(letters(upper))}), not a room` });
+      out.push({ from: r, to: '', why: `Teacher's initials (${legendByLetters().get(letters(upper))}), not a room` });
       continue;
     }
 

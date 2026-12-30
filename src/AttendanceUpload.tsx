@@ -13,6 +13,7 @@ import {
   type ParsedRegister,
 } from './attendanceCore';
 import { existingIds, splitByBranch, writeSessions } from './attendanceData';
+import TotalsStep, { parseTotals, pdfToGrid } from './AttendanceTotals';
 import { downloadXlsx } from './xlsxTemplates';
 import { collection, getDocs } from 'firebase/firestore';
 import { db } from './firebaseConfig';
@@ -131,6 +132,11 @@ export default function AttendanceUpload() {
     return parseRegister(book.grids[sheet] ?? [], yearFor);
   }, [book, sheet, ctx, yearFor]);
   const reg = parsed && !('error' in parsed) ? parsed : null;
+  const totals = useMemo(() => {
+    if (!book || !sheet || !parsed || !('error' in parsed)) return null;
+    const t = parseTotals(book.grids[sheet] ?? []);
+    return 'error' in t || t.rows.length < 2 ? null : t;
+  }, [book, sheet, parsed]);
 
   useEffect(() => {
     if (!reg) return;
@@ -204,10 +210,17 @@ export default function AttendanceUpload() {
               .map((it) => ({ str: it.str as string, x: it.transform[4] as number, y: it.transform[5] as number, w: it.width as number })),
           );
         }
-        const grid = gridFromPdfPages(pages);
-        if ('error' in grid) {
-          setStatus({ kind: 'error', text: grid.error });
-          return;
+        const dated = gridFromPdfPages(pages);
+        let grid: unknown[][];
+        if ('error' in dated) {
+          try {
+            grid = pdfToGrid(pages);
+          } catch {
+            setStatus({ kind: 'error', text: dated.error });
+            return;
+          }
+        } else {
+          grid = dated;
         }
         setFromPortal(false);
         setOnExisting('skip');
@@ -323,7 +336,7 @@ export default function AttendanceUpload() {
     <div className="card att-card">
       <h1 style={{ fontSize: '1.5rem' }}>Upload attendance from Excel</h1>
       <p className="res-hint">
-        Download your class register with every class date and student already filled in as present, mark the absentees as A, and
+        Works with a day-by-day register or a sheet of totals (classes attended per student). Download your class register with every class date and student already filled in as present, mark the absentees as A, and
         upload it back. You’ll see exactly what will be saved before anything is written.
       </p>
 
@@ -400,7 +413,19 @@ export default function AttendanceUpload() {
               in Excel become the record. Classes you deleted from the sheet are not deleted here (use Register for that).
             </p>
           )}
-          {parsed && 'error' in parsed && <p className="notice notice-error">{parsed.error}</p>}
+          {parsed && 'error' in parsed && !totals && <p className="notice notice-error">{parsed.error}</p>}
+          {totals && ctx && (
+            <TotalsStep
+              key={`${ctxKey}|${fileName}|${sheet}`}
+              ctx={ctx}
+              rows={totals.rows}
+              heldGuess={totals.heldGuess}
+              onSaved={() => {
+                setBook(null);
+                setInputKey((x) => x + 1);
+              }}
+            />
+          )}
 
           {reg && plan && (
             <>

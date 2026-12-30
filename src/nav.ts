@@ -29,11 +29,17 @@ export type Tab =
   | 'placementStats'
   | 'classChanges'
   | 'excusalSetup'
-  | 'inboxImports'
   | 'directorOverview'
   | 'meetings'
   | 'appHealth'
-  | 'reportedPosts';
+  | 'reportedPosts'
+  | 'adminOverview'
+  | 'adminTeachers'
+  | 'adminStudents'
+  | 'adminRoles'
+  | 'adminFeatures'
+  | 'adminDataChecks'
+  | 'adminLog';
 
 export type Tone = 'blue' | 'mint' | 'lilac' | 'yellow' | 'peach' | 'pink';
 
@@ -48,6 +54,7 @@ export type NavGroup = {
   items: NavItem[];
   prefetch: () => void;
   leaderOnly?: boolean;
+  adminOnly?: boolean;
 };
 
 export const toneVars = (tone: Tone) => ({
@@ -56,6 +63,31 @@ export const toneVars = (tone: Tone) => ({
 });
 
 export const NAV: NavGroup[] = [
+  {
+    id: 'admin',
+    label: 'Admin',
+    hint: 'People, access, features and logs',
+    tone: 'blue',
+    icon: 'shield',
+    adminOnly: true,
+    items: [
+      { tab: 'adminOverview', label: 'Overview', hint: 'Everything at a glance', icon: 'chart' },
+      { tab: 'adminTeachers', label: 'Teachers', hint: 'Add, edit and remove teachers', icon: 'users' },
+      { tab: 'adminStudents', label: 'Students', hint: 'Find and fix student accounts', icon: 'users' },
+      { tab: 'adminRoles', label: 'Roles & access', hint: 'Who can do what', icon: 'key' },
+      { tab: 'adminFeatures', label: 'Features', hint: 'Turn features on or off, banner', icon: 'toggle' },
+      { tab: 'adminDataChecks', label: 'Data checks', hint: 'Subjects saved under the wrong curriculum', icon: 'check' },
+      { tab: 'adminLog', label: 'Activity log', hint: 'Every admin change', icon: 'list' },
+      { tab: 'appHealth', label: 'App health', hint: 'Usage and crash reports', icon: 'chart' },
+      { tab: 'reportedPosts', label: 'Reported posts', hint: 'Report and block from the app', icon: 'inbox' },
+      { tab: 'placementStats', label: 'Placements', hint: 'Numbers on the app page', icon: 'chart' },
+      { tab: 'excusalSetup', label: 'Event excusal', hint: 'FIC and deans who sign', icon: 'check' },
+    ],
+    prefetch: () => {
+      import('./admin/AdminPages');
+      import('./AppHealth');
+    },
+  },
   {
     id: 'director',
     label: "Director's office",
@@ -197,25 +229,17 @@ export const NAV: NavGroup[] = [
   {
     id: 'staff',
     label: 'Staff',
-    hint: 'Curriculum, mess and imports',
+    hint: 'Curriculum and mess',
     tone: 'peach',
     icon: 'book',
     items: [
       { tab: 'curriculum', label: 'Curriculum', hint: 'Subjects per semester', icon: 'book' },
       { tab: 'messSubscribers', label: 'Mess', hint: 'Prices & thali subscribers', icon: 'thali' },
-      { tab: 'placementStats', label: 'Placements', hint: 'Numbers on the app page', icon: 'chart' },
-      { tab: 'excusalSetup', label: 'Event excusal', hint: 'FIC and deans who sign', icon: 'check' },
-      { tab: 'inboxImports', label: 'Inbox imports', hint: 'From email', icon: 'inbox' },
-      { tab: 'appHealth', label: 'App health', hint: 'Usage and crash reports', icon: 'chart' },
-      { tab: 'reportedPosts', label: 'Reported posts', hint: 'Report and block from the app', icon: 'inbox' },
     ],
     prefetch: () => {
       import('./CurriculumUpload');
       import('./CurriculumBrowser');
       import('./MessSubscribersUpload');
-      import('./PlacementStats');
-      import('./EventExcusalSetup');
-      import('./InboxImports');
     },
   },
 ];
@@ -232,4 +256,7 @@ export function findTab(tab: Tab): { group: NavGroup; item: NavItem; sub: SubTab
 
 export const ALL_NAV_TABS: Tab[] = NAV.flatMap((g) => g.items.flatMap((i) => [i.tab, ...(i.sub ?? []).map((s) => s.tab)]));
 
-export const navFor = (isLeader: boolean): NavGroup[] => NAV.filter((g) => !g.leaderOnly || isLeader);
+export const navFor = (isLeader: boolean, isAdmin = false, hidden: ReadonlySet<Tab> = new Set()): NavGroup[] =>
+  NAV.filter((g) => (!g.leaderOnly || isLeader) && (!g.adminOnly || isAdmin))
+    .map((g) => ({ ...g, items: g.items.filter((i) => !hidden.has(i.tab)) }))
+    .filter((g) => g.items.length > 0);

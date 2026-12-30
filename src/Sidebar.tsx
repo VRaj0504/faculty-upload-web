@@ -21,6 +21,9 @@ export default function Sidebar({
   medicalWaiting,
   sosCount = null,
   isLeader = false,
+  isAdmin = false,
+  hidden = new Set<Tab>(),
+  offTabs = new Set<Tab>(),
   open,
   onClose,
 }: {
@@ -30,6 +33,9 @@ export default function Sidebar({
   medicalWaiting: number | null;
   sosCount?: number | null;
   isLeader?: boolean;
+  isAdmin?: boolean;
+  hidden?: ReadonlySet<Tab>;
+  offTabs?: ReadonlySet<Tab>;
   open: boolean;
   onClose: () => void;
 }) {
@@ -57,6 +63,7 @@ export default function Sidebar({
           <Icon name={icon} size={16} />
         </span>
         <span className="nav-item-label">{label}</span>
+        {offTabs.has(tab) ? <span className="nav-item-off">Off</span> : null}
         {badge ? <span className="nav-item-badge" aria-label={`${badge} waiting`}>{badge}</span> : null}
       </button>
     );
@@ -74,7 +81,7 @@ export default function Sidebar({
 
       <nav className="sidebar-nav" ref={navRef}>
         {item('home', 'Home', 'home', { background: 'var(--surface-alt)', color: 'var(--ink)' })}
-        {navFor(isLeader).map((group) => (
+        {navFor(isLeader, isAdmin, hidden).map((group) => (
           <div className="nav-group" key={group.id} onMouseEnter={group.prefetch} onFocus={group.prefetch}>
             <div className="nav-group-label">
               <span className="nav-group-dot" style={{ background: `var(--tone-${group.tone}-fg)` }} />

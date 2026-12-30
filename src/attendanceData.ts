@@ -1,3 +1,4 @@
+import { checkSubjects } from './curriculumGuard';
 import { getDocsCached } from './cachedCollection';
 
 
@@ -13,7 +14,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { auth, db } from './firebaseConfig';
-import { subjectsFor } from './curriculum';
+import { pickScheme, subjectsFor } from './curriculum';
 import {
   normCode,
   sessionDocId,
@@ -58,19 +59,16 @@ export type SubjectOption = { code: string; name: string };
 
 export async function loadSubjects(branches: string[], semester: number): Promise<SubjectOption[]> {
   const out = new Map<string, SubjectOption>();
+  type Row = { branch?: string; semester?: number; scheme?: unknown; code?: string; name?: string };
+  // The curriculum is already kept in this browser, so there is no need to ask the server once per branch.
+  const rows = await Promise.race([
+    getDocsCached('curriculum').then((snap) => snap.docs.map((d) => d.data() as Row)),
+    new Promise<Row[]>((resolve) => setTimeout(() => resolve([]), 4000)),
+  ]).catch(() => [] as Row[]);
   for (const branch of branches) {
-    try {
-      const snap = await Promise.race([
-        getDocs(query(collection(db, 'curriculum'), where('branch', '==', branch), where('semester', '==', semester))),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000)),
-      ]);
-      snap.docs.forEach((d) => {
-        const x = d.data() as { code?: string; name?: string };
-        if (x.code && !out.has(normCode(x.code))) out.set(normCode(x.code), { code: x.code, name: x.name ?? x.code });
-      });
-    } catch {
-
-    }
+    pickScheme(rows.filter((x) => x.branch === branch && x.semester === semester)).forEach((x) => {
+      if (x.code && !out.has(normCode(x.code))) out.set(normCode(x.code), { code: x.code, name: x.name ?? x.code });
+    });
     for (const s of subjectsFor(branch, semester)) {
       if (!out.has(normCode(s.code))) out.set(normCode(s.code), { code: s.code, name: s.name });
     }
@@ -83,17 +81,18 @@ export async function loadClassSessions(
   admissionYear: number,
   subjectCode?: string,
 ): Promise<(SessionDoc & { id: string })[]> {
-  const all: (SessionDoc & { id: string })[] = [];
-  for (const t of cls.targets) {
-    const filters = [
-      where('branch', '==', t.branch),
-      where('admissionYear', '==', admissionYear),
-      where('section', '==', t.section),
-    ];
-    if (subjectCode) filters.push(where('subjectCode', '==', subjectCode));
-    const snap = await getDocs(query(collection(db, SESSIONS), ...filters));
-    snap.docs.forEach((d) => all.push({ id: d.id, ...(d.data() as SessionDoc) }));
-  }
+  const snaps = await Promise.all(
+    cls.targets.map((t) => {
+      const filters = [
+        where('branch', '==', t.branch),
+        where('admissionYear', '==', admissionYear),
+        where('section', '==', t.section),
+      ];
+      if (subjectCode) filters.push(where('subjectCode', '==', subjectCode));
+      return getDocs(query(collection(db, SESSIONS), ...filters));
+    }),
+  );
+  const all = snaps.flatMap((snap) => snap.docs.map((d) => ({ id: d.id, ...(d.data() as SessionDoc) })));
   return all.sort((a, b) => a.date.localeCompare(b.date) || (a.lecture ?? 1) - (b.lecture ?? 1));
 }
 
@@ -142,6 +141,8 @@ export function splitByBranch(
 }
 
 export async function writeSessions(docs: (SessionWrite & { id: string })[], onProgress?: (done: number) => void) {
+  const wrong = await checkSubjects(docs);
+  if (wrong) throw new Error(wrong);
   const markedBy = auth.currentUser?.uid ?? 'web-portal';
   const markedByName = auth.currentUser?.displayName ?? auth.currentUser?.email ?? 'Faculty';
 
@@ -171,54 +172,59 @@ export async function loadApprovedExcusals(regNos: Set<string>): Promise<{ map: 
   const map = new Map<string, ExcusalRange[]>();
   const add = (r: string, range: ExcusalRange) => map.set(r, [...(map.get(r) ?? []), range]);
   let ok = true;
-  try {
-    const regs = Array.from(regNos);
-    const parts = await Promise.all(
-      chunk(regs, 30).map((c) =>
-        getDocs(query(collection(db, 'eventExcusals'), where('status', '==', 'approved'), where('studentEnrollmentNumbers', 'array-contains-any', c))),
-      ),
-    );
-    const seen = new Set<string>();
-    parts.flatMap((p) => p.docs).filter((d) => !seen.has(d.id) && seen.add(d.id)).forEach((d) => {
-      const x = d.data() as {
-        studentEnrollmentNumbers?: string[]; fromDate: string; toDate: string; eventName?: string;
-        flow?: number; fullDay?: boolean; students?: { regNo: string; classKey: string | null }[]; sessionsByClass?: Record<string, string[]> | null;
-      };
-      const timed = x.flow === 2 && x.fullDay === false;
-      for (const r of x.studentEnrollmentNumbers ?? []) {
-        if (!regNos.has(r)) continue;
-        // A timed excusal only covers the classes inside its time window, worked out when it was sent.
-        const key = timed ? x.students?.find((s) => s.regNo === r)?.classKey : null;
-        add(r, {
+  const events = async () => {
+    try {
+      const regs = Array.from(regNos);
+      const parts = await Promise.all(
+        chunk(regs, 30).map((c) =>
+          getDocs(query(collection(db, 'eventExcusals'), where('status', '==', 'approved'), where('studentEnrollmentNumbers', 'array-contains-any', c))),
+        ),
+      );
+      const seen = new Set<string>();
+      parts.flatMap((p) => p.docs).filter((d) => !seen.has(d.id) && seen.add(d.id)).forEach((d) => {
+        const x = d.data() as {
+          studentEnrollmentNumbers?: string[]; fromDate: string; toDate: string; eventName?: string;
+          flow?: number; fullDay?: boolean; students?: { regNo: string; classKey: string | null }[]; sessionsByClass?: Record<string, string[]> | null;
+        };
+        const timed = x.flow === 2 && x.fullDay === false;
+        for (const r of x.studentEnrollmentNumbers ?? []) {
+          if (!regNos.has(r)) continue;
+          // A timed excusal only covers the classes inside its time window, worked out when it was sent.
+          const key = timed ? x.students?.find((s) => s.regNo === r)?.classKey : null;
+          add(r, {
+            fromDate: x.fromDate,
+            toDate: x.toDate,
+            eventName: x.eventName,
+            kind: 'event',
+            ...(timed ? { sessions: (key && x.sessionsByClass?.[key]) || [] } : {}),
+          });
+        }
+      });
+    } catch {
+      ok = false;
+    }
+  };
+  const medical = async () => {
+    try {
+      const regs = Array.from(regNos);
+      const parts = await Promise.all(
+        chunk(regs, 30).map((c) => getDocs(query(collection(db, 'medicalExcusals'), where('enrollmentNumber', 'in', c)))),
+      );
+      parts.flatMap((p) => p.docs).forEach((d) => {
+        const x = d.data() as { enrollmentNumber?: string | null; fromDate?: string; toDate?: string; sessions?: string[]; allDates?: boolean };
+        if (!x.enrollmentNumber || !regNos.has(x.enrollmentNumber) || !x.fromDate || !x.toDate) return;
+        add(x.enrollmentNumber, {
           fromDate: x.fromDate,
           toDate: x.toDate,
-          eventName: x.eventName,
-          kind: 'event',
-          ...(timed ? { sessions: (key && x.sessionsByClass?.[key]) || [] } : {}),
+          eventName: 'Medical leave',
+          kind: 'medical',
+          ...(x.allDates ? {} : { sessions: x.sessions ?? [] }),
         });
-      }
-    });
-  } catch {
-    ok = false;
-  }
-  try {
-    const regs = Array.from(regNos);
-    const parts = await Promise.all(
-      chunk(regs, 30).map((c) => getDocs(query(collection(db, 'medicalExcusals'), where('enrollmentNumber', 'in', c)))),
-    );
-    parts.flatMap((p) => p.docs).forEach((d) => {
-      const x = d.data() as { enrollmentNumber?: string | null; fromDate?: string; toDate?: string; sessions?: string[]; allDates?: boolean };
-      if (!x.enrollmentNumber || !regNos.has(x.enrollmentNumber) || !x.fromDate || !x.toDate) return;
-      add(x.enrollmentNumber, {
-        fromDate: x.fromDate,
-        toDate: x.toDate,
-        eventName: 'Medical leave',
-        kind: 'medical',
-        ...(x.allDates ? {} : { sessions: x.sessions ?? [] }),
       });
-    });
-  } catch {
-    ok = false;
-  }
+    } catch {
+      ok = false;
+    }
+  };
+  await Promise.all([events(), medical()]);
   return { map, ok };
 }

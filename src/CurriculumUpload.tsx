@@ -2,6 +2,7 @@ import { clearCached } from './cachedCollection';
 import { useState } from 'react';
 import { doc, writeBatch } from 'firebase/firestore';
 import { db } from './firebaseConfig';
+import { SCHEMES, type Scheme } from './curriculum';
 
 type CurriculumRow = {
   branch: string;
@@ -41,6 +42,7 @@ function CurriculumUpload() {
   const [status, setStatus] = useState('');
   const [uploading, setUploading] = useState(false);
   const [preview, setPreview] = useState<CurriculumRow[]>([]);
+  const [scheme, setScheme] = useState<Scheme>('2025');
 
   const handleFile = async (file: File) => {
     setStatus('Reading file...');
@@ -109,9 +111,9 @@ function CurriculumUpload() {
         const batch = writeBatch(db);
         chunk.forEach((subject) => {
 
-          const docId = `${subject.branch}_${subject.semester}_${subject.code}`;
+          const docId = `${subject.branch}_${subject.semester}_${subject.code}${scheme === '2023' ? '_2023' : ''}`;
           const ref = doc(db, 'curriculum', docId);
-          batch.set(ref, subject);
+          batch.set(ref, scheme === '2023' ? { ...subject, scheme } : subject);
         });
         clearCached('curriculum');
         await batch.commit();
@@ -130,6 +132,15 @@ function CurriculumUpload() {
       <h1 style={{ fontSize: '1.5rem' }}>Upload Curriculum</h1>
 
       <div style={{ marginTop: '1.5rem' }}>
+        <label htmlFor="cu-scheme">Scheme</label>
+        <select id="cu-scheme" value={scheme} onChange={(e) => setScheme(e.target.value as Scheme)}>
+          {SCHEMES.map((x) => (
+            <option key={x.value} value={x.value}>{x.label}</option>
+          ))}
+        </select>
+      </div>
+
+      <div style={{ marginTop: '1rem' }}>
         <label>Excel file (.xlsx) — columns: Branch, Semester, Code, Name, Credits</label>
         <input
           type="file"

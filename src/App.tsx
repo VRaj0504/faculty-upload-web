@@ -1,7 +1,7 @@
 import { warmCaches } from './cachedCollection';
 import BrandLoader from './BrandLoader';
 import HelpButton from './HelpButton';
-import { useState, useEffect, useCallback, Suspense } from 'react';
+import { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { lazyRetry } from './lazyRetry';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import type { User } from 'firebase/auth';
@@ -16,7 +16,9 @@ import Home from './Home';
 import { Icon } from './icons';
 import { ALL_NAV_TABS, findTab, toneVars, type Tab } from './nav';
 import { useIsLeader } from './useIsLeader';
-import { useNonTeaching } from './useNonTeaching';
+import { useMyAccess } from './useNonTeaching';
+import { useLiveConfig } from './liveConfig';
+import { COLLEGE_EMAIL_DOMAIN } from './college';
 import { useMedicalWaiting } from './useMedicalWaiting';
 import { useActiveSos } from './useActiveSos';
 
@@ -47,8 +49,8 @@ const ExamCellGate = lazyRetry(() => import('./ExamCellGate'));
 const Quizzes = lazyRetry(() => import('./Quizzes'));
 const MarkAttendance = lazyRetry(() => import('./MarkAttendance'));
 const AttendanceExport = lazyRetry(() => import('./AttendanceExport'));
+const SheetLinks = lazyRetry(() => import('./SheetLinks'));
 const AttendanceRegister = lazyRetry(() => import('./AttendanceRegister'));
-const InboxImports = lazyRetry(() => import('./InboxImports'));
 const Announcements = lazyRetry(() => import('./Announcements'));
 const Notices = lazyRetry(() => import('./Notices'));
 const Complaints = lazyRetry(() => import('./Complaints'));
@@ -56,6 +58,7 @@ const MedicalLeaves = lazyRetry(() => import('./MedicalLeaves'));
 const SosBoard = lazyRetry(() => import('./SosBoard'));
 const DirectorDashboard = lazyRetry(() => import('./DirectorDashboard'));
 const Meetings = lazyRetry(() => import('./Meetings'));
+const AdminPages = lazyRetry(() => import('./admin/AdminPages'));
 
 function TabLoading() {
   return (
@@ -67,6 +70,8 @@ function TabLoading() {
 
 const ALL_TABS = new Set<Tab>(['home', ...ALL_NAV_TABS]);
 const TEACHING_ONLY = new Set<Tab>(['attendance', 'marks', 'grades', 'quizzes', 'roster', 'curriculum', 'timetable', 'roomCleanup']);
+const EDITOR_ONLY = new Set<Tab>(['timetable', 'roomCleanup']);
+const ADMIN_VIEWS = new Set<Tab>(['adminOverview', 'adminTeachers', 'adminStudents', 'adminRoles', 'adminFeatures', 'adminDataChecks', 'adminLog']);
 const tabFromHash = (): Tab => {
   const h = window.location.hash.replace(/^#\/?/, '') as Tab;
   return ALL_TABS.has(h) ? h : 'home';
@@ -90,13 +95,24 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [rosterMode, setRosterMode] = useState<'upload' | 'browse'>('browse');
   const [curriculumMode, setCurriculumMode] = useState<'upload' | 'browse'>('upload');
-  const [attendanceMode, setAttendanceMode] = useState<'mark' | 'register' | 'excel' | 'export'>('mark');
+  const [attendanceMode, setAttendanceMode] = useState<'mark' | 'register' | 'excel' | 'export' | 'sheets'>('mark');
+  const [marksMode, setMarksMode] = useState<'enter' | 'sheets'>('enter');
 
   const medicalWaiting = useMedicalWaiting(role === 'faculty' || role === 'admin' ? profile?.email ?? null : null);
 
   const sosAlerts = useActiveSos(role === 'faculty' || role === 'admin');
   const isLeader = useIsLeader(role, profile?.email ?? null);
-  const nonTeaching = useNonTeaching(role, profile?.email ?? null);
+  const { nonTeaching, canEditTimetables } = useMyAccess(role, profile?.email ?? null);
+  const { features, legendReady } = useLiveConfig(role === 'faculty' || role === 'admin');
+  const isAdmin = role === 'admin';
+  const offTabs = useMemo(() => new Set(Object.entries(features.portal).filter(([, v]) => v === false).map(([k]) => k as Tab)), [features.portal]);
+  const hidden = useMemo(() => {
+    if (isAdmin) return new Set<Tab>();
+    const h = new Set<Tab>(offTabs);
+    if (!canEditTimetables) EDITOR_ONLY.forEach((t) => h.add(t));
+    return h;
+  }, [isAdmin, offTabs, canEditTimetables]);
+  const banner = features.banner.on && features.banner.text && features.banner.where !== 'app' ? features.banner : null;
   const sosOpen = sosAlerts?.filter((a) => a.status === 'open').length ?? 0;
   useEffect(() => {
     const base = 'CollegeGo Faculty';
@@ -148,6 +164,17 @@ function App() {
             ? (userDoc.data() as { role?: string; name?: string; email?: string; isAdmin?: boolean })
             : null;
 
+          const signedEmail = (firebaseUser.email ?? '').toLowerCase();
+          if (!userDoc.exists() && !signedEmail.endsWith(COLLEGE_EMAIL_DOMAIN)) {
+            try {
+              sessionStorage.setItem('cg-portal-notice', `${signedEmail || 'That account'} is not an admin account. Use your institute email, or ask the owner to add you as an admin.`);
+            } catch {
+
+            }
+            await signOut(auth);
+            return;
+          }
+
           if (!userDoc.exists()) {
             const passwordOnly =
               firebaseUser.providerData.length > 0 && firebaseUser.providerData.every((p) => p.providerId === 'password');
@@ -167,6 +194,10 @@ function App() {
             return;
           }
           setRole(nextRole);
+          if (nextRole === 'admin' && !window.location.hash.replace(/^#\/?/, '')) {
+            window.history.replaceState(null, '', '#adminOverview');
+            setActiveTabState('adminOverview');
+          }
 
           const email = (data?.email ?? firebaseUser.email ?? '').toLowerCase();
           const nextProfile = { name: data?.name?.trim() || firebaseUser.displayName || email, email };
@@ -250,6 +281,8 @@ function App() {
   const leaderTab = activeTab === 'directorOverview' || activeTab === 'meetings';
   const where = leaderTab && !isLeader ? null : findTab(activeTab);
   const teachingBlocked = nonTeaching && TEACHING_ONLY.has(activeTab);
+  const pageOff = !isAdmin && hidden.has(activeTab);
+  const adminBlocked = !isAdmin && ADMIN_VIEWS.has(activeTab);
   const pageTitle = where ? where.item.label : 'Home';
 
   return (
@@ -262,6 +295,9 @@ function App() {
         medicalWaiting={medicalWaiting}
         sosCount={sosAlerts?.length ?? null}
         isLeader={isLeader}
+        isAdmin={isAdmin}
+        hidden={hidden}
+        offTabs={isAdmin ? offTabs : new Set()}
         open={menuOpen}
         onClose={closeMenu}
       />
@@ -293,6 +329,7 @@ function App() {
         </div>
 
         <div className="main-inner">
+          {banner && <div className={`live-banner live-banner-${banner.tone}`} role="status">{banner.text}</div>}
           {sosAlerts && sosAlerts.length > 0 && activeTab !== 'sos' && (
             <button type="button" className="sos-banner" onClick={() => openTab('sos')}>
               <Icon name="alert" size={22} />
@@ -319,7 +356,7 @@ function App() {
             <div className="subtab-bar subtab-section">
               <SegmentedControl<Tab>
                 size="sm"
-                options={where.item.sub.map((s) => ({ value: s.tab, label: s.label }))}
+                options={where.item.sub.filter((s) => !hidden.has(s.tab)).map((s) => ({ value: s.tab, label: s.label }))}
                 value={activeTab}
                 onChange={openTab}
               />
@@ -327,7 +364,22 @@ function App() {
             </div>
           )}
 
-          {teachingBlocked ? (
+          {!legendReady ? (
+            <TabLoading />
+          ) : adminBlocked || pageOff ? (
+            <div className="card" style={{ maxWidth: 560, margin: '3rem auto', padding: '1.8rem' }}>
+              <h2 style={{ fontSize: '1.2rem', margin: '0 0 0.5rem' }}>
+                {adminBlocked ? 'Admins only' : EDITOR_ONLY.has(activeTab) && !offTabs.has(activeTab) ? 'Timetable editors only' : 'Turned off for now'}
+              </h2>
+              <p style={{ margin: 0, color: 'var(--ink-soft)' }}>
+                {adminBlocked
+                  ? 'This page is only for admins.'
+                  : EDITOR_ONLY.has(activeTab) && !offTabs.has(activeTab)
+                    ? 'Class timetables are edited by the timetable team. Ask the admin if you need to make a change.'
+                    : 'The admin has turned this page off for now. It will come back here when it is switched on.'}
+              </p>
+            </div>
+          ) : teachingBlocked ? (
             <div className="card" style={{ maxWidth: 560, margin: '3rem auto', padding: '1.8rem' }}>
               <h2 style={{ fontSize: '1.2rem', margin: '0 0 0.5rem' }}>Teaching staff only</h2>
               <p style={{ margin: 0, color: 'var(--ink-soft)' }}>
@@ -336,7 +388,7 @@ function App() {
             </div>
           ) : (
           <Suspense fallback={<TabLoading />}>
-            {(activeTab === 'home' || (leaderTab && !isLeader)) && <Home name={me.name} medicalWaiting={medicalWaiting} onOpen={openTab} isLeader={isLeader} />}
+            {(activeTab === 'home' || (leaderTab && !isLeader)) && <Home name={me.name} medicalWaiting={medicalWaiting} onOpen={openTab} isLeader={isLeader} isAdmin={isAdmin} hidden={hidden} />}
 
             {activeTab === 'directorOverview' && isLeader && (
               <div className="panel-enter" key="directorOverview">
@@ -347,6 +399,12 @@ function App() {
             {activeTab === 'meetings' && isLeader && (
               <div className="panel-enter" key="meetings">
                 <Meetings myName={me.name} />
+              </div>
+            )}
+
+            {ADMIN_VIEWS.has(activeTab) && isAdmin && (
+              <div className="panel-enter" key={activeTab}>
+                <AdminPages view={activeTab as 'adminOverview'} onOpen={openTab} />
               </div>
             )}
 
@@ -383,12 +441,6 @@ function App() {
             {activeTab === 'medicalLeaves' && (
               <div className="panel-enter" key="medicalLeaves">
                 <MedicalLeaves />
-              </div>
-            )}
-
-            {activeTab === 'inboxImports' && (
-              <div className="panel-enter" key="inboxImports">
-                <InboxImports />
               </div>
             )}
 
@@ -533,13 +585,14 @@ function App() {
             {activeTab === 'attendance' && (
               <div className="panel-enter" key="attendance">
                 <div className="subtab-bar" style={{ paddingTop: '0.75rem' }}>
-                  <SegmentedControl<'mark' | 'register' | 'excel' | 'export'>
+                  <SegmentedControl<'mark' | 'register' | 'excel' | 'export' | 'sheets'>
                     size="sm"
                     options={[
                       { value: 'mark', label: 'Mark' },
                       { value: 'register', label: 'Register' },
                       { value: 'excel', label: 'Upload' },
                       { value: 'export', label: 'Download' },
+                      { value: 'sheets', label: 'Sheet or file' },
                     ]}
                     value={attendanceMode}
                     onChange={setAttendanceMode}
@@ -552,6 +605,9 @@ function App() {
                     <AttendanceRegister />
                   ) : attendanceMode === 'excel' ? (
                     <AttendanceUpload />
+
+                  ) : attendanceMode === 'sheets' ? (
+                    <SheetLinks defaultType="attendance" />
                   ) : (
                     <AttendanceExport />
                   )}
@@ -561,7 +617,20 @@ function App() {
 
             {activeTab === 'marks' && (
               <div className="panel-enter" key="marks">
-                <UploadMarks />
+                <div className="subtab-bar" style={{ paddingTop: '0.75rem' }}>
+                  <SegmentedControl<'enter' | 'sheets'>
+                    size="sm"
+                    options={[
+                      { value: 'enter', label: 'Enter marks' },
+                      { value: 'sheets', label: 'Sheet or file' },
+                    ]}
+                    value={marksMode}
+                    onChange={setMarksMode}
+                  />
+                </div>
+                <div className="panel-enter" key={marksMode}>
+                  {marksMode === 'sheets' ? <SheetLinks defaultType="marks" /> : <UploadMarks />}
+                </div>
               </div>
             )}
 

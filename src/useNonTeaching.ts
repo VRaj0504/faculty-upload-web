@@ -1,21 +1,21 @@
 import { useEffect, useState } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from './firebaseConfig';
 
-export function useNonTeaching(role: string | null, email: string | null): boolean {
-  const [nonTeaching, setNonTeaching] = useState(false);
+export type MyAccess = { nonTeaching: boolean; canEditTimetables: boolean };
+
+export function useMyAccess(role: string | null, email: string | null): MyAccess {
+  const [access, setAccess] = useState<MyAccess>({ nonTeaching: false, canEditTimetables: false });
   useEffect(() => {
     if (role !== 'faculty' || !email) {
-      setNonTeaching(false);
+      setAccess({ nonTeaching: false, canEditTimetables: role === 'admin' });
       return;
     }
-    let alive = true;
-    getDoc(doc(db, 'allowlist', email.toLowerCase()))
-      .then((s) => alive && setNonTeaching(s.data()?.nonTeaching === true))
-      .catch(() => alive && setNonTeaching(false));
-    return () => {
-      alive = false;
-    };
+    return onSnapshot(
+      doc(db, 'allowlist', email.toLowerCase()),
+      (s) => setAccess({ nonTeaching: s.data()?.nonTeaching === true, canEditTimetables: s.data()?.canEditTimetables === true && s.data()?.nonTeaching !== true }),
+      () => setAccess({ nonTeaching: false, canEditTimetables: false }),
+    );
   }, [role, email]);
-  return nonTeaching;
+  return access;
 }

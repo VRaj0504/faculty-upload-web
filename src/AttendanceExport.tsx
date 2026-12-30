@@ -24,9 +24,10 @@ export async function prepare(ctx: PickerState, only: SubjectOption | null): Pro
   const cls = ctx.cls!;
   const batch = ctx.batch!;
   const sem = ctx.semester!;
-  const [all, curriculum] = await Promise.all([
+  const [all, curriculum, excusals] = await Promise.all([
     loadClassSessions(cls, batch.year, only?.code),
     loadSubjects(cls.targets.map((t) => t.branch), sem),
+    loadApprovedExcusals(new Set(ctx.students.map((s) => s.regNo))),
   ]);
   const semCodes = new Set(curriculum.map((s) => normCode(s.code)));
   const win = semesterWindow(batch.year, sem);
@@ -43,7 +44,6 @@ export async function prepare(ctx: PickerState, only: SubjectOption | null): Pro
     if (!byCode.has(k)) byCode.set(k, { code: d.subjectCode, name: d.subjectName, sessions: [] });
     byCode.get(k)!.sessions.push(d);
   }
-  const excusals = await loadApprovedExcusals(new Set(ctx.students.map((s) => s.regNo)));
   const title = `${batchLabel(batch)} · ${cls.label} · Semester ${sem}${ctx.specialization ? ` · ${ctx.specialization}` : ''}${only ? ` · ${only.code}` : ''}`;
   const filename = `Attendance_${(cls.section ?? cls.label).replace(/[^A-Za-z0-9]+/g, '-')}_${batch.year}_Sem${sem}${only ? `_${only.code}` : ''}.xlsx`;
   return { subjects: Array.from(byCode.values()), title, filename, excusals };

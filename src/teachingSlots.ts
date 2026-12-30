@@ -11,7 +11,7 @@ export function facultyPartsOf(faculty: string): string[] {
 }
 
 const looseKey = (s: string) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-const EXACT_KEYS = new Set(Object.keys(FACULTY_LEGEND).map((k) => k.trim().toUpperCase()));
+const exactKeys = () => new Set(Object.keys(FACULTY_LEGEND).map((k) => k.trim().toUpperCase()));
 
 export function sameInitials(part: string, mine: string): boolean {
   const a = part.trim().toUpperCase();
@@ -19,7 +19,8 @@ export function sameInitials(part: string, mine: string): boolean {
   if (a === b) return true;
   if (looseKey(a) !== looseKey(b)) return false;
 
-  return !EXACT_KEYS.has(a) || !EXACT_KEYS.has(b);
+  const keys = exactKeys();
+  return !keys.has(a) || !keys.has(b);
 }
 
 export function legendName(code: string): string | undefined {

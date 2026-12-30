@@ -146,13 +146,17 @@ export default function Home({
   medicalWaiting,
   onOpen,
   isLeader = false,
+  isAdmin = false,
+  hidden = new Set<Tab>(),
 }: {
   name: string;
   medicalWaiting: number | null;
   onOpen: (tab: Tab) => void;
   isLeader?: boolean;
+  isAdmin?: boolean;
+  hidden?: ReadonlySet<Tab>;
 }) {
-  const NAV = navFor(isLeader);
+  const NAV = navFor(isLeader, isAdmin, hidden);
   const now = new Date();
   const first = firstName(name);
   const [today, setToday] = useState<MyClassSlot[] | null>(null);
@@ -197,9 +201,10 @@ export default function Home({
     { tab: 'announcements', title: 'Announce', sub: 'Notify a class on the app', icon: 'megaphone', tone: 'peach' },
     { tab: 'myTimetable', title: 'My timetable', sub: 'Where you teach this week', icon: 'clock', tone: 'ink' },
   ];
-  const tiles: TileDef[] = isLeader
+  const tiles: TileDef[] = (isLeader
     ? [...leaderTiles, ...baseTiles.filter((t) => ['medicalLeaves', 'announcements', 'myTimetable'].includes(t.tab)).map((t) => (t.tab === 'myTimetable' ? { ...t, tone: 'mint' as const } : t))]
-    : baseTiles;
+    : baseTiles
+  ).filter((t) => !hidden.has(t.tab));
 
   return (
     <div className="panel-enter home-wrap">

@@ -160,7 +160,9 @@ export type SessionDoc = {
   absentEnrollmentNumbers: string[];
   excusedEnrollmentNumbers?: string[];
   classSize?: number;
-  source?: 'portal' | 'excel' | 'app';
+  source?: 'portal' | 'excel' | 'app' | 'sheet' | 'totals';
+  totalsHeld?: number;
+  sheetLinkId?: string;
   markedBy: string;
   markedByName?: string;
   markedAt?: unknown;

@@ -8,7 +8,6 @@ import {
   updateProfile,
   signInWithPopup,
   GoogleAuthProvider,
-  signOut,
 } from 'firebase/auth';
 import { auth, functions } from './firebaseConfig';
 import { httpsCallable } from 'firebase/functions';
@@ -142,13 +141,8 @@ function Login() {
     setGoogleBusy(true);
     try {
       const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ hd: DOMAIN.slice(1), prompt: 'select_account' });
-      const res = await signInWithPopup(auth, provider);
-      const got = (res.user.email ?? '').toLowerCase();
-      if (!isInstitute(got)) {
-        await signOut(auth);
-        setError(`${got || 'That account'} isn't an institute account. Choose your ${DOMAIN} Google account.`);
-      }
+      provider.setCustomParameters({ prompt: 'select_account' });
+      await signInWithPopup(auth, provider);
     } catch (err: any) {
       const msg = friendly(err?.code ?? '');
       if (msg) setError(msg);
@@ -369,7 +363,9 @@ function Login() {
           </form>
           )}
 
-          <p className="login-foot">For faculty and admin accounts. Students use the CollegeGo app.</p>
+          <p className="login-foot">
+            For faculty and admin accounts. Students use the CollegeGo app.
+          </p>
           <p className="login-foot" style={{ marginTop: '0.4rem' }}>
             Trouble signing in?{' '}
             <a href={`mailto:${SUPPORT.email}?subject=${encodeURIComponent('Faculty portal: trouble signing in')}`}>Contact support</a>

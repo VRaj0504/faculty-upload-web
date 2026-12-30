@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, addDoc, serverTimestamp, query, where, orderBy, onSnapshot, deleteDoc, doc, getDocs } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, query, where, orderBy, onSnapshot, deleteDoc, doc, getDoc, getDocs } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
 import { auth, db, storage } from './firebaseConfig';
 import { curriculum } from './curriculum';
@@ -50,6 +50,12 @@ type MyResource = {
 
 function Upload() {
   const [files, setFiles] = useState<File[]>([]);
+  const [myName, setMyName] = useState('');
+  useEffect(() => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    getDoc(doc(db, 'users', uid)).then((d) => setMyName(String(d.get('name') ?? '').trim()), () => {});
+  }, []);
   const [source, setSource] = useState<'file' | 'link'>('file');
   const [offline, setOffline] = useState(false);
   const [link, setLink] = useState('');
@@ -255,7 +261,7 @@ function Upload() {
               linkHost: url!.hostname.replace(/^www\./, ''),
               uploadedBy: auth.currentUser?.uid,
               storagePath: null,
-              uploadedByName: auth.currentUser?.email,
+              uploadedByName: myName || auth.currentUser?.displayName || 'Faculty',
               createdAt: serverTimestamp(),
             }),
           ),
@@ -384,7 +390,7 @@ function Upload() {
               fileUrl,
               uploadedBy: auth.currentUser?.uid,
               storagePath,
-              uploadedByName: auth.currentUser?.email,
+              uploadedByName: myName || auth.currentUser?.displayName || 'Faculty',
               createdAt: serverTimestamp(),
             }),
           ),
