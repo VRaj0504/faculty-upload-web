@@ -120,6 +120,12 @@ const paths = {
   ),
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   chevron: <path d="m9 6 6 6-6 6" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.6-3.6" />
+    </>
+  ),
   close: <path d="M6 6l12 12M18 6 6 18" />,
   alert: (
     <>

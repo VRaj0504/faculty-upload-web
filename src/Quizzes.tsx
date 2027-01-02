@@ -33,6 +33,8 @@ const to12h = (t: string) => {
   const [h, m] = t.split(':').map(Number);
   return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
 };
+const niceDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+
 const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -433,7 +435,7 @@ export default function Quizzes({ canManageAll }: { canManageAll: boolean }) {
               <div>
                 <strong>{q.title || 'Quiz'} · {q.subjectCode} {q.subjectName}</strong>
                 <div style={{ color: 'var(--ink-soft)', fontSize: '0.85rem' }}>
-                  {q.branch} {q.admissionYear}{q.sections?.length ? ` (${q.sections.join(', ')})` : ''} · {q.date} · {to12h(q.startTime)}–{to12h(q.endTime)}
+                  {q.branch} {q.admissionYear}{q.sections?.length ? ` (${q.sections.join(', ')})` : ''} · {niceDate(q.date)} · {to12h(q.startTime)}–{to12h(q.endTime)}
                   {q.rooms?.length ? ` · ${q.rooms.map((r) => r.room).join(', ')}` : ''}
                 </div>
               </div>

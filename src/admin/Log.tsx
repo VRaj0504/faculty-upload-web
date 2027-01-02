@@ -34,7 +34,8 @@ export default function Log() {
   const [kind, setKind] = useState<(typeof KINDS)[number][0]>('all');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  const load = () => {
+    setErr('');
     adminCall<{ rows: Row[]; more: boolean }>('log').then(
       (r) => {
         setRows(r.rows);
@@ -42,7 +43,8 @@ export default function Log() {
       },
       (e) => setErr(errText(e)),
     );
-  }, []);
+  };
+  useEffect(load, []);
 
   const loadMore = async () => {
     if (!rows?.length) return;
@@ -73,10 +75,10 @@ export default function Log() {
           </select>
         }
       />
-      <Msg err={err} />
+      <Msg err={err} onRetry={rows ? undefined : load} />
       <section className="card adm-card">
         {!rows ? (
-          <Loading />
+          err ? <p className="adm-muted">Not loaded yet.</p> : <Loading />
         ) : shown.length === 0 ? (
           <p className="adm-muted">Nothing here yet.</p>
         ) : (

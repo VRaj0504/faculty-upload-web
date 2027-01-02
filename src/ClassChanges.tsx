@@ -20,6 +20,9 @@ type Change = {
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+// Some rooms are saved as "201", others as "Room 201" or "Lab 2".
+const roomName = (r: string | null) => (!r ? '?' : /^\d/.test(r) ? `Room ${r}` : r);
+
 function to12h(t: string) {
   const m = /^(\d{1,2})[:.](\d{2})/.exec(t ?? '');
   if (!m) return t;
@@ -67,9 +70,9 @@ export default function ClassChanges() {
           <p>Classes faculty cancelled or moved to another room from the app. Students get a notification for each one.</p>
         </div>
       </div>
-      <div className="card" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="card cg-filters">
         <label>
-          Type{' '}
+          Type
           <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
             <option value="all">All</option>
             <option value="cancelled">Cancelled</option>
@@ -77,7 +80,7 @@ export default function ClassChanges() {
           </select>
         </label>
         <label>
-          Branch{' '}
+          Branch
           <select value={branch} onChange={(e) => setBranch(e.target.value)}>
             <option value="all">All</option>
             {branches.map((b) => (
@@ -88,7 +91,7 @@ export default function ClassChanges() {
           </select>
         </label>
         <label>
-          Show{' '}
+          Show
           <select value={showPast ? 'past' : 'upcoming'} onChange={(e) => setShowPast(e.target.value === 'past')}>
             <option value="upcoming">Today and later</option>
             <option value="past">Last 30 days and later</option>
@@ -99,12 +102,12 @@ export default function ClassChanges() {
       {rows === null ? (
         <p>Loading…</p>
       ) : shown.length === 0 ? (
-        <div className="card">
-          <p style={{ margin: 0 }}>No class changes {showPast ? 'in this period' : 'coming up'}.</p>
+        <div className="card" style={{ marginTop: '1rem', padding: '1.25rem' }}>
+          <p style={{ margin: 0, color: 'var(--ink-soft)' }}>No class changes {showPast ? 'in this period' : 'coming up'}.</p>
         </div>
       ) : (
-        <div className="card" style={{ marginTop: '1rem' }}>
-          <table>
+        <div className="card cg-table-wrap" style={{ marginTop: '1rem', padding: '0.9rem 1rem' }}>
+          <table className="cg-table">
             <thead>
               <tr>
                 <th>Date</th>
@@ -118,14 +121,14 @@ export default function ClassChanges() {
             <tbody>
               {shown.map((r) => (
                 <tr key={r.id} style={r.date < today ? { opacity: 0.6 } : undefined}>
-                  <td>{dayLabel(r.date)}</td>
-                  <td>{to12h(r.startTime)}</td>
-                  <td>
+                  <td className="cg-nowrap"><b>{dayLabel(r.date)}</b></td>
+                  <td className="cg-nowrap">{to12h(r.startTime)}</td>
+                  <td className="cg-nowrap">
                     {r.branch} · Sem {r.semester}
                     {r.section ? ` · ${r.section}` : ''}
                   </td>
                   <td>{r.subjectName || r.subjectCode}</td>
-                  <td>{r.type === 'cancelled' ? 'Cancelled' : `Room ${r.oldRoom ?? '?'} → ${r.newRoom ?? '?'}`}</td>
+                  <td>{r.type === 'cancelled' ? 'Cancelled' : `${roomName(r.oldRoom)} → ${roomName(r.newRoom)}`}</td>
                   <td>{r.facultyName}</td>
                 </tr>
               ))}

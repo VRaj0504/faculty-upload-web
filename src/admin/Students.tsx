@@ -32,6 +32,7 @@ export default function Students() {
   const [ok, setOk] = useState('');
   const [busy, setBusy] = useState(false);
   const timer = useRef<number | undefined>(undefined);
+  const [again, setAgain] = useState(0);
 
   useEffect(() => {
     window.clearTimeout(timer.current);
@@ -39,7 +40,7 @@ export default function Students() {
       adminCall<Search>('studentSearch', { q, branch, year: Number(year) || null }).then(setRes, (e) => setErr(errText(e)));
     }, 250);
     return () => window.clearTimeout(timer.current);
-  }, [q, branch, year]);
+  }, [q, branch, year, again]);
 
   const openStudent = async (regNo: string) => {
     setErr('');
@@ -74,7 +75,14 @@ export default function Students() {
   return (
     <div className="adm-page">
       <PageHead title="Students" sub="Find any student on the roster, check their account and fix their class." />
-      <Msg err={err} ok={ok} />
+      <Msg
+        err={err}
+        ok={ok}
+        onRetry={res ? undefined : () => {
+          setErr('');
+          setAgain((n) => n + 1);
+        }}
+      />
       <div className="adm-split">
         <section className="card adm-card">
           <div className="adm-toolbar">
@@ -93,7 +101,7 @@ export default function Students() {
             </select>
           </div>
           {!res ? (
-            <Loading />
+            err ? <p className="adm-muted">Not loaded yet.</p> : <Loading />
           ) : (
             <>
               <p className="adm-muted" style={{ margin: '0 0 0.5rem' }}>

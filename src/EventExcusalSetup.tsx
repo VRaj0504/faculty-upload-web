@@ -65,8 +65,8 @@ export default function EventExcusalSetup() {
     return f ? { name: f.name, email: f.email } : undefined;
   };
 
-  const FacultySelect = ({ value, onChange }: { value?: Person; onChange: (p?: Person) => void }) => (
-    <select value={value?.email ?? ''} onChange={(e) => onChange(pick(e.target.value))} style={{ minWidth: 260 }}>
+  const facultySelect = (label: string, value: Person | undefined, onChange: (p?: Person) => void) => (
+    <select value={value?.email ?? ''} onChange={(e) => onChange(pick(e.target.value))} aria-label={label}>
       <option value="">Not set</option>
       {value?.email && !faculty.some((f) => f.email === value.email) && <option value={value.email}>{value.name} (not signed in yet)</option>}
       {faculty.map((f) => (
@@ -110,52 +110,34 @@ export default function EventExcusalSetup() {
       {status && <p className="res-hint">{status}</p>}
 
       <h2 style={{ fontSize: '1.05rem' }}>Deans</h2>
-      <table>
-        <tbody>
-          <tr>
-            <td>Dean, Student Welfare</td>
-            <td>
-              <FacultySelect value={cfg.dsw} onChange={(p) => setCfg((c) => ({ ...c, dsw: p }))} />
-            </td>
-          </tr>
-          <tr>
-            <td>Dean, Academics</td>
-            <td>
-              <FacultySelect value={cfg.dean} onChange={(p) => setCfg((c) => ({ ...c, dean: p }))} />
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <div>
+        <div className="cg-signer">
+          <b>Dean, Student Welfare</b>
+          {facultySelect('Dean, Student Welfare', cfg.dsw, (p) => setCfg((c) => ({ ...c, dsw: p })))}
+        </div>
+        <div className="cg-signer">
+          <b>Dean, Academics</b>
+          {facultySelect('Dean, Academics', cfg.dean, (p) => setCfg((c) => ({ ...c, dean: p })))}
+        </div>
+      </div>
 
       <h2 style={{ fontSize: '1.05rem', marginTop: '1.5rem' }}>Faculty in-charge (FIC) of each club{missing ? ` · ${missing} not set` : ''}</h2>
       <p className="res-hint">Sub-clubs use their parent club's FIC, e.g. Football → Indominus, Exposure → Imagine.</p>
-      <table>
-        <thead>
-          <tr>
-            <th>Club</th>
-            <th>FIC</th>
-          </tr>
-        </thead>
-        <tbody>
+      <div>
           {parents.map((p) => {
             const subs = subsOf(p.id);
             return (
-              <tr key={p.id}>
-                <td>
+              <div key={p.id} className="cg-signer">
+                <div>
                   <b>{p.name}</b>
-                  {subs.length > 0 && <div style={{ fontSize: '0.78rem', color: 'var(--ink-soft)' }}>{subs.join(', ')}</div>}
-                </td>
-                <td>
-                  <FacultySelect
-                    value={cfg.fic?.[p.id]}
-                    onChange={(v) => setCfg((c) => ({ ...c, fic: { ...(c.fic ?? {}), [p.id]: v as Person } }))}
-                  />
-                </td>
-              </tr>
+                  {subs.length > 0 && <small>{subs.join(', ')}</small>}
+                </div>
+                {facultySelect(`In-charge of ${p.name}`, cfg.fic?.[p.id], (v) =>
+                  setCfg((c) => ({ ...c, fic: { ...(c.fic ?? {}), [p.id]: v as Person } })))}
+              </div>
             );
           })}
-        </tbody>
-      </table>
+      </div>
 
       <div style={{ marginTop: '1.25rem' }}>
         <button type="button" onClick={save} disabled={saving}>

@@ -48,6 +48,12 @@ export default function HelpButton({
   const isAdmin = role === 'admin';
 
   useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener('cg-help', show);
+    return () => window.removeEventListener('cg-help', show);
+  }, []);
+
+  useEffect(() => {
     if (open) setPage(currentPage);
   }, [open, currentPage]);
 

@@ -127,9 +127,9 @@ function FacultyImport({ onSaved, hasExisting }: { onSaved: () => void; hasExist
       <p style={{ fontSize: '0.82rem', color: 'var(--ink-soft)', margin: '0.3rem 0 0.7rem' }}>
         Upload the aSc "all faculty" PDF (one page per teacher). Every teacher then sees exactly their own page here, matched by full name.
       </p>
-      <label className="button-secondary" style={{ display: 'inline-block', cursor: 'pointer' }}>
+      <label className="cg-file-btn">
         {busy && !parsed ? 'Reading…' : 'Choose PDF'}
-        <input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) read(f); e.target.value = ''; }} />
+        <input type="file" accept="application/pdf" className="cg-sr" onChange={(e) => { const f = e.target.files?.[0]; if (f) read(f); e.target.value = ''; }} />
       </label>
       {err && <p className="notice notice-error" style={{ marginTop: '0.75rem' }}>{err}</p>}
       {msg && <p className="notice notice-ok" style={{ marginTop: '0.75rem' }}>{msg}</p>}

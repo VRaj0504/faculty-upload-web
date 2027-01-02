@@ -102,9 +102,16 @@ export default function Features() {
           </div>
         }
       />
-      <Msg err={err} ok={ok} />
+      <Msg
+        err={err}
+        ok={ok}
+        onRetry={draft ? undefined : () => {
+          setErr('');
+          load();
+        }}
+      />
       {!draft ? (
-        <Loading />
+        !err && <Loading />
       ) : (
         <>
           <section className="card adm-card">

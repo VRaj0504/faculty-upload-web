@@ -11,7 +11,7 @@ import Header from './Header';
 import Login from './Login';
 import FacultySetup from './FacultySetup';
 import SegmentedControl from './SegmentedControl';
-import Sidebar, { initialsOf, type Profile } from './Sidebar';
+import Sidebar, { initialsOf, type Profile, openHelp } from './Sidebar';
 import Home from './Home';
 import { Icon } from './icons';
 import { ALL_NAV_TABS, findTab, toneVars, type Tab } from './nav';
@@ -325,6 +325,9 @@ function App() {
               </span>
             </button>
           ) : null}
+          <button type="button" className="icon-button" onClick={openHelp} aria-label="Help: report a problem">
+            <Icon name="help" size={20} />
+          </button>
           <span className="avatar" aria-hidden="true">{initialsOf(me.name)}</span>
         </div>
 

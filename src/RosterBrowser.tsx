@@ -256,7 +256,7 @@ function RosterBrowser({ email, role }: { email: string; role: string | null }) 
         <>
           <div style={{ display: 'flex', gap: '0.6rem', marginTop: '1.4rem', flexWrap: 'wrap' }}>
             <input
-              style={{ flex: 1, minWidth: 180 }}
+              style={{ flex: '1 1 100%' }}
               placeholder="Search by reg. no. or name…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}

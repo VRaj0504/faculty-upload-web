@@ -59,15 +59,15 @@ export default function DataChecks() {
         title="Data checks"
         sub="Attendance, marks and grades saved under a subject code from the wrong curriculum. Batches up to 2024 follow the 2023 curriculum; batches from 2025 follow the 2025 one."
         right={
-          <button type="button" className="button-secondary" onClick={load} disabled={!rows}>
+          <button type="button" className="button-secondary" onClick={load} disabled={!rows && !err}>
             Check again
           </button>
         }
       />
-      <Msg err={err} ok={ok} />
+      <Msg err={err} ok={ok} onRetry={rows ? undefined : load} />
       <section className="card adm-card">
         {!rows ? (
-          <Loading label="Checking every class, mark and grade…" />
+          err ? <p className="adm-muted">Not checked yet.</p> : <Loading label="Checking every class, mark and grade…" />
         ) : rows.length === 0 ? (
           <p className="adm-muted">Everything matches its batch's curriculum.</p>
         ) : (

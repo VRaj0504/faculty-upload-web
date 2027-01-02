@@ -10,6 +10,11 @@ export async function adminCall<T>(op: string, data: Record<string, unknown> = {
 
 export function errText(e: unknown): string {
   const m = (e as { message?: string })?.message ?? '';
+  const code = (e as { code?: string })?.code ?? '';
+  // Firebase only says "internal" when the server never answered (no internet, or the server is down).
+  if (/^internal\b/i.test(m) || /(unavailable|deadline-exceeded)$/.test(code)) {
+    return "The CollegeGo server didn't answer. Check your internet, then try again in a minute.";
+  }
   return m.replace(/^(functions\/[a-z-]+|FirebaseError):?\s*/i, '') || 'Something went wrong. Try again.';
 }
 

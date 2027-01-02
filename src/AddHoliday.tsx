@@ -38,7 +38,8 @@ function toEntries(list: HolidayOverride[]): Entry[] {
   return Array.from(out.values());
 }
 
-const span = (e: { from: string; to: string }) => (e.from === e.to ? e.from : `${e.from} to ${e.to}`);
+const nice = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const span = (e: { from: string; to: string }) => (e.from === e.to ? nice(e.from) : `${nice(e.from)} to ${nice(e.to)}`);
 
 function AddHoliday() {
   const [date, setDate] = useState('');

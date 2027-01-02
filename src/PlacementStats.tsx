@@ -104,7 +104,7 @@ export default function PlacementStats() {
       <h2 style={{ fontSize: '1.05rem', marginTop: '1.5rem' }}>Branch-wise</h2>
       <div style={{ display: 'grid', gap: '0.6rem' }}>
         {branches.map((b, i) => (
-          <div key={`${b.branch}-${i}`} style={{ display: 'grid', gridTemplateColumns: '110px repeat(4, 1fr) 36px', gap: '0.5rem', alignItems: 'end' }}>
+          <div key={`${b.branch}-${i}`} className="cg-place-row">
             <div>
               <label>Branch</label>
               <select value={b.branch} onChange={(e) => setBranch(i, { branch: e.target.value })}>
@@ -125,6 +125,7 @@ export default function PlacementStats() {
               type="button"
               className="button-secondary"
               title="Remove row"
+              aria-label={`Remove ${b.branch === 'Total' ? 'All branches' : b.branch}`}
               onClick={() => setBranches((list) => list.filter((_, idx) => idx !== i))}
               style={{ padding: '0.5rem' }}
             >

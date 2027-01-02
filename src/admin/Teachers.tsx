@@ -135,7 +135,14 @@ export default function Teachers() {
         sub="Add a teacher and they can sign in straight away. Initials connect them to class timetables."
         right={<button type="button" onClick={() => open(blank())}>+ Add teacher</button>}
       />
-      <Msg err={err} ok={ok} />
+      <Msg
+        err={form ? '' : err}
+        ok={ok}
+        onRetry={data ? undefined : () => {
+          setErr('');
+          load();
+        }}
+      />
 
       {form && (
         <Modal title={form.isNew ? 'Add a teacher' : `Edit ${form.name || form.email}`} onClose={closeForm}>
@@ -201,7 +208,7 @@ export default function Teachers() {
           <span className="adm-muted">{data ? `${shown.length} of ${data.teachers.length}` : ''}</span>
         </div>
         {!data ? (
-          <Loading />
+          err ? <p className="adm-muted">Not loaded yet.</p> : <Loading />
         ) : shown.length === 0 ? (
           <p className="adm-muted">No teachers match.</p>
         ) : (

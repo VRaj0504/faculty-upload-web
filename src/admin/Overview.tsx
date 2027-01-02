@@ -77,7 +77,7 @@ export default function Overview({ onOpen }: { onOpen: (t: Tab) => void }) {
         sub="Everything across the app and the faculty portal."
         right={<button type="button" className="button-secondary" onClick={load} disabled={busy}>{busy ? 'Updating…' : 'Refresh'}</button>}
       />
-      <Msg err={err} />
+      <Msg err={err} onRetry={busy ? undefined : load} />
       {!d && !err && <Loading />}
       {d && (
         <>

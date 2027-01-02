@@ -6,6 +6,12 @@ import { db } from './firebaseConfig';
 // (from clientErrors). Both are written by the app itself; nothing here changes any data.
 
 const RANGES = [7, 14, 30] as const;
+// "MyAttendance" → "My attendance"
+const screenName = (s: string) => {
+  const t = s.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+
 type Day = { id: string; opens: number; screens: Record<string, number> };
 type Crash = { id: string; message: string; where: string; screen: string; platform: string; appVersion: string; at: Date | null; stack: string };
 
@@ -90,12 +96,12 @@ export default function AppHealth() {
           <p className="res-hint">Nothing recorded in this period yet. Counts start once students are on the latest app version.</p>
         ) : (
           <>
-            <p className="res-hint" style={{ marginTop: 0 }}>{totals.opens} opens and {totals.views} screen views in the last {range} days.</p>
+            <p className="res-hint" style={{ marginTop: 0 }}>{totals.opens.toLocaleString('en-IN')} opens and {totals.views.toLocaleString('en-IN')} screen views in the last {range} days.</p>
             {days.map((d) => (
               <div key={d.id} style={{ display: 'grid', gridTemplateColumns: '5.5rem 1fr 3rem', alignItems: 'center', gap: '0.6rem', padding: '0.2rem 0' }}>
                 <span style={{ fontSize: '0.85rem', color: 'var(--ink-soft)' }}>{shortDay(d.id)}</span>
                 <div style={{ background: 'var(--panel-bg)', borderRadius: 999 }}><div style={bar(d.opens, maxOpens)} /></div>
-                <span style={{ fontSize: '0.85rem', fontWeight: 700, textAlign: 'right' }}>{d.opens}</span>
+                <span style={{ fontSize: '0.85rem', fontWeight: 700, textAlign: 'right' }}>{d.opens.toLocaleString('en-IN')}</span>
               </div>
             ))}
           </>
@@ -111,9 +117,9 @@ export default function AppHealth() {
         ) : (
           totals.list.slice(0, 15).map(([name, n]) => (
             <div key={name} style={{ display: 'grid', gridTemplateColumns: '10rem 1fr 3.5rem', alignItems: 'center', gap: '0.6rem', padding: '0.2rem 0' }}>
-              <span style={{ fontSize: '0.88rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+              <span title={screenName(name)} style={{ fontSize: '0.88rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{screenName(name)}</span>
               <div style={{ background: 'var(--panel-bg)', borderRadius: 999 }}><div style={bar(n, maxViews)} /></div>
-              <span style={{ fontSize: '0.85rem', fontWeight: 700, textAlign: 'right' }}>{n}</span>
+              <span style={{ fontSize: '0.85rem', fontWeight: 700, textAlign: 'right' }}>{n.toLocaleString('en-IN')}</span>
             </div>
           ))
         )}

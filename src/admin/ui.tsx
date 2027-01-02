@@ -28,8 +28,15 @@ export function Switch({ on, onChange, label, disabled }: { on: boolean; onChang
   );
 }
 
-export function Msg({ err, ok }: { err?: string; ok?: string }) {
-  if (err) return <div className="notice notice-error" role="alert">{err}</div>;
+export function Msg({ err, ok, onRetry }: { err?: string; ok?: string; onRetry?: () => void }) {
+  if (err) {
+    return (
+      <div className="notice notice-error adm-msg" role="alert">
+        <span>{err}</span>
+        {onRetry && <button type="button" className="button-secondary" onClick={onRetry}>Try again</button>}
+      </div>
+    );
+  }
   if (ok) return <div className="notice notice-ok" role="status">{ok}</div>;
   return null;
 }

@@ -48,11 +48,13 @@ export default function Roles() {
   const [busy, setBusy] = useState(false);
 
   const load = () => adminCall<RolesData>('roles').then(setData, (e) => setErr(errText(e)));
-  useEffect(() => {
+  const loadAll = () => {
+    setErr('');
     load();
     adminCall<Who>('whoami').then(setMe, () => setMe(null));
     adminCall<{ teachers: Teacher[] }>('teachers').then((d) => setTeachers(d.teachers), () => setTeachers([]));
-  }, []);
+  };
+  useEffect(loadAll, []);
 
   const change = async (role: string, email: string, on: boolean, label: string) => {
     setBusy(true);
@@ -72,9 +74,9 @@ export default function Roles() {
   return (
     <div className="adm-page">
       <PageHead title="Roles & access" sub="Who can do what. Changes work straight away; people may need to refresh the page once." />
-      <Msg err={err} ok={ok} />
+      <Msg err={err} ok={ok} onRetry={data ? undefined : loadAll} />
       {!data ? (
-        <Loading />
+        !err && <Loading />
       ) : (
         <div className="adm-roles">
           {ROLE_DEFS.map((r) => {

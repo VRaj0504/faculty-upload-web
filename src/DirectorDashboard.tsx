@@ -3,6 +3,7 @@ import { httpsCallable } from 'firebase/functions';
 import { functions } from './firebaseConfig';
 import { Icon, type IconName } from './icons';
 import type { Tab } from './nav';
+import { errText } from './admin/api';
 
 type Overview = {
   generatedAt: number;
@@ -56,7 +57,7 @@ export default function DirectorDashboard({ onOpen }: { onOpen: (tab: Tab) => vo
       const res = await httpsCallable<{ force: boolean }, Overview>(functions, 'getDirectorOverview', { timeout: 120000 })({ force });
       setData(res.data);
     } catch (e: any) {
-      setErr(e?.code === 'functions/permission-denied' ? "This page is only for the Director's office." : `Couldn't load the overview: ${e.message}`);
+      setErr(e?.code === 'functions/permission-denied' ? "This page is only for the Director's office." : `Couldn't load the overview. ${errText(e)}`);
     } finally {
       setLoading(false);
     }
